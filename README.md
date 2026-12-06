@@ -221,6 +221,31 @@ The main methods for selecting the right MegaDuck cart MBC:
 - Hartung Super Junior Computer (German)
 
 
+
+# Known Hardware/Software issues
+
+### Laptop: RTC reset if WRAM modified at 0xDBFC-0xDBFE
+For the Spanish laptop model games run from the ROM cart slot which modify WRAM at `0xDBFC-0xDBFE` will cause the System ROM to reset the RTC when it is (soft) powered back up. The reset RTC action appears to have been turned off in the German laptop model System ROM.
+
+Details:
+- The System ROM of the Spanish laptop model [checks WRAM](https://github.com/bbbbbr/megaduck-quique-disasm/blob/4f13e459170b4a1b644f43dd4ff3ad7f01eb1dd5/src/sysrom_bank_0_32k.asm#L241) (`0xDBFC-0xDBFE`) at startup for the sequence `0xAA, 0xE4, 0x55`. If the bytes found do not match the sequence then the System ROM will reset the RTC to power-on defaults (`January 1, 1994, 6th day, 00:00:00`).
+- During first cold power-up from no battery/mains the RTC reset is normal and expected behavior since the RTC needs to be initialized due to lack of battery backup. Once the laptop has been turned on the RTC and WRAM remain powered (the power button is a soft power-on/off via the peripheral controller ASIC).
+- It's common in games to zero out WRAM on startup (GBDK's crt0 does this) so that it is populated with known values. However any game which does this, or which uses that region of WRAM for it's own purpose will trigger the RTC reset.
+- The workaround is to either not clear and use those values, or to restore them before the program stops running.
+
+
+### Laptop: Crash on soft power-up if stack points to cart SRAM
+The German and Spanish laptop model System ROMs get stuck in a boot crash if a game run from the ROM cart slot moved the stack pointer to the cart SRAM range. Typically this cannot be resolved with the soft power-off button (which often becomes unusable during the crash) and instead requires a hard power-off (remove batteries, unplug from mains and wait ~ 5-10 minutes for capacitors to sufficiently drain)
+
+Details:
+- The CPU does not reset the stack pointer when the Reset pin is strobed
+- The soft power-off/on button does not appear to fully power down the CPU, but does seem to reset it during soft power-on
+- The Mega Duck does not run a on-chip Boot ROM on power up and reset. This means once execution transfers to the user program after a reset, the stack pointer is not guaranteed to be at a known value (unlike the Game Boy where it's Boot ROM will set the stack pointer).
+- After power up the laptop System ROMs are executed and do a `call` and later `ret` *before* setting up the stack pointer.
+- So if this is a soft power-on and the stack pointer was previously moved to cart SRAM by a game (run from the ROM cart slot, such as the Mega Duck ROM hacked Wario Land), and there is no SRAM cart plugged into the RAM cart slot, then this will trigger the crash.
+- A workaround is to plug a SRAM cart into the RAM cart slot before soft powering on the laptop (removing the ROM cart if it has cart SRAM)
+
+
 # Porting from Game Boy to Mega Duck
 Developing for the Mega Duck is mostly identical (cpu & integrated peripherals) to the Original Game Boy though it has a couple changes listed below.
 
